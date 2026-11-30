@@ -1,0 +1,19 @@
+{
+  "name": "工具在庫管理スキャン PoC",
+  "short_name": "工具スキャン",
+  "description": "社内支給iPhone Safari対応 QRコード・バーコード工具入出庫スキャン検証デモ",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0F172A",
+  "theme_color": "#0F2A4A",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

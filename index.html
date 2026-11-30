@@ -1,0 +1,1434 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="工具スキャン">
+  <meta name="theme-color" content="#0F2A4A">
+  <title>工具在庫管理スキャン PoC</title>
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <link rel="manifest" href="./manifest.json">
+  <style>
+    :root {
+      --navy: #0F2A4A;
+      --navy-dark: #0B1F38;
+      --bg: #F1F5F9;
+      --card: #FFFFFF;
+      --border: #E2E8F0;
+      --text: #0F172A;
+      --muted: #64748B;
+      --out: #D97706;
+      --out-bg: #FEF3C7;
+      --out-border: #F59E0B;
+      --in: #059669;
+      --in-bg: #D1FAE5;
+      --in-border: #10B981;
+      --blue: #0284C7;
+      --blue-bg: #E0F2FE;
+      --danger: #DC2626;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", Meiryo, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      overscroll-behavior-y: contain;
+    }
+
+    .app-header {
+      background: linear-gradient(135deg, var(--navy-dark) 0%, var(--navy) 100%);
+      color: #FFFFFF;
+      padding: calc(env(safe-area-inset-top, 12px) + 10px) 16px 12px;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.22);
+    }
+
+    .header-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+
+    .header-title {
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .header-sub {
+      font-size: 11px;
+      color: #94A3B8;
+      margin-top: 2px;
+    }
+
+    .badge-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.12);
+      color: #E2E8F0;
+      white-space: nowrap;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #94A3B8;
+    }
+
+    .dot.ok { background: #34D399; }
+    .dot.warn { background: #FBBF24; }
+    .dot.err { background: #F87171; }
+
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 12px 12px calc(env(safe-area-inset-bottom, 16px) + 20px);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    .alert-banner {
+      background: #FEF2F2;
+      border: 1px solid #FECACA;
+      color: #991B1B;
+      border-radius: var(--radius);
+      padding: 10px 12px;
+      font-size: 12.5px;
+      display: none;
+    }
+
+    .alert-banner.show { display: block; }
+
+    /* Mode Segmented Switch */
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      background: #E2E8F0;
+      padding: 4px;
+      border-radius: 12px;
+    }
+
+    .mode-btn {
+      border: none;
+      border-radius: 9px;
+      padding: 11px 8px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      background: transparent;
+      color: #475569;
+      transition: all 0.15s ease;
+    }
+
+    .mode-btn.active-out {
+      background: var(--out);
+      color: #FFFFFF;
+      box-shadow: 0 2px 6px rgba(217, 119, 6, 0.35);
+    }
+
+    .mode-btn.active-in {
+      background: var(--in);
+      color: #FFFFFF;
+      box-shadow: 0 2px 6px rgba(5, 150, 105, 0.35);
+    }
+
+    /* Camera Viewport */
+    .scanner-box {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #0F172A;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #1E293B;
+    }
+
+    .scanner-box.flash-ok {
+      border-color: #10B981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.4);
+    }
+
+    video#video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .scanner-placeholder {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      color: #CBD5E1;
+      background: radial-gradient(circle at center, #1E293B 0%, #0F172A 100%);
+    }
+
+    .scanner-placeholder.hidden { display: none; }
+
+    .viewfinder-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .viewfinder-overlay.hidden { display: none; }
+
+    .roi-frame {
+      width: 84%;
+      height: 58%;
+      border: 2px solid rgba(56, 189, 248, 0.85);
+      border-radius: 10px;
+      box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.36);
+      position: relative;
+      transition: width 0.15s, height 0.15s, border-color 0.15s;
+    }
+
+    .roi-frame.full-mode {
+      width: 94%;
+      height: 90%;
+    }
+
+    .roi-frame.detected {
+      border-color: #34D399;
+      border-width: 3px;
+    }
+
+    .scan-laser {
+      position: absolute;
+      left: 6%;
+      right: 6%;
+      top: 50%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, #38BDF8, transparent);
+      animation: laserPulse 2s ease-in-out infinite;
+    }
+
+    @keyframes laserPulse {
+      0%, 100% { opacity: 0.35; transform: translateY(-12px); }
+      50% { opacity: 0.95; transform: translateY(12px); }
+    }
+
+    .cam-hud {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      right: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      font-size: 11px;
+    }
+
+    .hud-tag {
+      background: rgba(15, 23, 42, 0.72);
+      color: #F8FAFC;
+      padding: 3px 8px;
+      border-radius: 999px;
+      backdrop-filter: blur(4px);
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .controls-sub {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border: 1px solid var(--border);
+      background: #FFFFFF;
+      color: var(--text);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 42px;
+    }
+
+    .btn:active { transform: scale(0.98); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+
+    .btn-primary {
+      background: var(--navy);
+      color: #FFFFFF;
+      border-color: var(--navy);
+    }
+
+    .btn-stop {
+      background: #DC2626;
+      color: #FFFFFF;
+      border-color: #DC2626;
+    }
+
+    .btn-sm {
+      min-height: 32px;
+      padding: 5px 10px;
+      font-size: 12px;
+      border-radius: 8px;
+    }
+
+    .btn-chip {
+      min-height: 30px;
+      padding: 4px 10px;
+      font-size: 12px;
+      border-radius: 999px;
+      background: #F8FAFC;
+    }
+
+    .btn-chip.active {
+      background: var(--blue-bg);
+      color: #0369A1;
+      border-color: #7DD3FC;
+    }
+
+    /* Result / Entry Form */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .section-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+
+    .scan-meta-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .meta-tag {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: #F1F5F9;
+      color: #334155;
+      border: 1px solid #E2E8F0;
+    }
+
+    .meta-tag.format { background: #E0F2FE; color: #0369A1; border-color: #BAE6FD; }
+    .meta-tag.speed { background: #ECFDF5; color: #047857; border-color: #A7F3D0; }
+    .meta-tag.unregistered { background: #FEF3C7; color: #92400E; border-color: #FDE68A; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 8px;
+    }
+
+    .form-row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    label.field-label {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    input[type="text"], select {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid #CBD5E1;
+      border-radius: 9px;
+      font-size: 14px;
+      color: var(--text);
+      background: #FFFFFF;
+      -webkit-appearance: none;
+    }
+
+    input[type="text"]:focus {
+      outline: none;
+      border-color: var(--blue);
+      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.14);
+    }
+
+    .submit-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .toggle-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #334155;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-submit-out {
+      flex: 1;
+      background: var(--out);
+      color: #FFFFFF;
+      border-color: var(--out);
+      font-size: 15px;
+    }
+
+    .btn-submit-in {
+      flex: 1;
+      background: var(--in);
+      color: #FFFFFF;
+      border-color: var(--in);
+      font-size: 15px;
+    }
+
+    /* Tabs */
+    .tabs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      background: #E2E8F0;
+      padding: 4px;
+      border-radius: 11px;
+    }
+
+    .tab-btn {
+      border: none;
+      background: transparent;
+      border-radius: 8px;
+      padding: 8px 4px;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #475569;
+      cursor: pointer;
+    }
+
+    .tab-btn.active {
+      background: #FFFFFF;
+      color: var(--navy);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
+    }
+
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    /* Lists */
+    .list-item {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      margin-bottom: 8px;
+      background: #FAFAFA;
+    }
+
+    .list-item:last-child { margin-bottom: 0; }
+
+    .list-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+
+    .status-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .status-out { background: var(--out-bg); color: #92400E; }
+    .status-in { background: var(--in-bg); color: #065F46; }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      word-break: break-all;
+    }
+
+    .empty-state {
+      text-align: center;
+      color: var(--muted);
+      padding: 20px 10px;
+      font-size: 13px;
+    }
+
+    .diag-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+
+    .diag-table th, .diag-table td {
+      padding: 6px 4px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .diag-table th {
+      color: var(--muted);
+      width: 38%;
+      font-weight: 600;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: calc(env(safe-area-inset-bottom, 12px) + 18px);
+      transform: translateX(-50%) translateY(20px);
+      background: #0F172A;
+      color: #FFFFFF;
+      padding: 10px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.35);
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 60;
+      max-width: 90vw;
+      text-align: center;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 50;
+    }
+
+    .modal-backdrop.show { display: flex; }
+
+    .modal-card {
+      background: #FFFFFF;
+      border-radius: 14px;
+      width: 100%;
+      max-width: 380px;
+      padding: 16px;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.3);
+    }
+  </style>
+</head>
+<body>
+
+  <header class="app-header">
+    <div class="header-row">
+      <div>
+        <div class="header-title">工具在庫管理スキャン PoC</div>
+        <div class="header-sub">iPhone Safari × QR・バーコード読取検証（端末内保存）</div>
+      </div>
+      <div class="badge-pill" id="wasmBadge">
+        <span class="dot warn" id="wasmDot"></span>
+        <span id="wasmStatusText">読取エンジン準備中</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="alert-banner" id="httpsWarning">
+      <strong>HTTPS環境が必要です：</strong> 現在 <span class="mono" id="protoText"></span> で開かれています。iOS Safariでカメラを起動するには GitHub Pages 等の <strong>HTTPS URL</strong> からアクセスしてください（「写真で読取」や「手動入力」はそのまま試せます）。
+    </div>
+
+    <!-- Mode Selector -->
+    <section class="card" style="padding: 10px;">
+      <div class="mode-switch" role="group" aria-label="入出庫区分">
+        <button type="button" class="mode-btn active-out" id="btnModeOut">出庫（貸出）</button>
+        <button type="button" class="mode-btn" id="btnModeIn">入庫（返却）</button>
+      </div>
+    </section>
+
+    <!-- Scanner Card -->
+    <section class="card">
+      <div class="scanner-box" id="scannerBox">
+        <video id="video" playsinline muted autoplay></video>
+        <div class="scanner-placeholder" id="scannerPlaceholder">
+          <div style="font-size: 28px; margin-bottom: 6px;">📷</div>
+          <div style="font-weight: 700; font-size: 14px; color: #F8FAFC;">カメラ待機中</div>
+          <div style="font-size: 12px; color: #94A3B8; margin-top: 4px;">
+            下の「カメラ起動」をタップして<br>QRコードまたは1次元バーコードを枠内に合わせてください
+          </div>
+        </div>
+        <div class="viewfinder-overlay hidden" id="viewfinderOverlay">
+          <div class="roi-frame" id="roiFrame">
+            <div class="scan-laser"></div>
+          </div>
+        </div>
+        <div class="cam-hud">
+          <span class="hud-tag" id="hudCamState">待機中</span>
+          <span class="hud-tag" id="hudLastMetric">認識速度: -- ms</span>
+        </div>
+      </div>
+
+      <div class="controls-grid">
+        <button type="button" class="btn btn-primary" id="btnToggleCam">📷 カメラ起動</button>
+        <button type="button" class="btn" id="btnPhotoFallback">🖼 写真で読取</button>
+      </div>
+      <input type="file" id="photoInput" accept="image/*" capture="environment" style="display:none;">
+
+      <div class="controls-sub">
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-chip active" id="btnFmtAll">全種 (QR+1D)</button>
+          <button type="button" class="btn btn-chip" id="btnFmtQR">QR優先</button>
+          <button type="button" class="btn btn-chip active" id="btnCropToggle">枠内読取</button>
+        </div>
+        <div style="display:flex; gap:6px;">
+          <button type="button" class="btn btn-sm" id="btnTorch" disabled>🔦 ライト</button>
+          <button type="button" class="btn btn-sm" id="btnManual">⌨ 手動入力</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Scan Confirmation / Registration Card -->
+    <section class="card">
+      <div class="section-head">
+        <div class="section-title">読取結果・登録内容</div>
+        <button type="button" class="btn btn-sm" id="btnResetForm" style="min-height:28px; padding:3px 8px;">クリア</button>
+      </div>
+
+      <div class="scan-meta-row" id="scanMetaRow">
+        <span class="meta-tag format" id="tagFormat">種別: --</span>
+        <span class="meta-tag speed" id="tagLatency">読取時間: -- ms</span>
+        <span class="meta-tag" id="tagMasterMatch">マスタ照合: 未読取</span>
+      </div>
+
+      <div class="form-grid">
+        <div>
+          <label class="field-label" for="inputCode">工具ID（QR / バーコード値）</label>
+          <input type="text" id="inputCode" placeholder="例: TOOL-001 またはスキャン値">
+        </div>
+        <div>
+          <label class="field-label" for="inputToolName">工具名（未登録コードは編集可）</label>
+          <input type="text" id="inputToolName" placeholder="スキャン時にマスタから自動補完">
+        </div>
+        <div class="form-row-2">
+          <div>
+            <label class="field-label" for="inputOperator">操作者名</label>
+            <input type="text" id="inputOperator" placeholder="例: 田中">
+          </div>
+          <div>
+            <label class="field-label" for="inputNote">現場・備考</label>
+            <input type="text" id="inputNote" placeholder="例: 第2工場 / 定期点検">
+          </div>
+        </div>
+      </div>
+
+      <div class="submit-row">
+        <label class="toggle-inline">
+          <input type="checkbox" id="chkAutoSubmit">
+          <span>連続自動登録</span>
+        </label>
+        <button type="button" class="btn btn-submit-out" id="btnRegister">出庫として登録する</button>
+      </div>
+    </section>
+
+    <!-- Bottom Tabs -->
+    <section class="card">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="history">入出庫履歴 (<span id="cntHistory">0</span>)</button>
+        <button type="button" class="tab-btn" data-tab="master">工具マスタ (<span id="cntMaster">0</span>)</button>
+        <button type="button" class="tab-btn" data-tab="diag">検証メモ</button>
+      </div>
+
+      <!-- History Panel -->
+      <div class="tab-panel active" id="panel-history" style="margin-top:10px;">
+        <div style="display:flex; gap:8px; justify-content:flex-end; margin-bottom:8px;">
+          <button type="button" class="btn btn-sm" id="btnExportCsv">⬇ CSV出力 (Excel用)</button>
+          <button type="button" class="btn btn-sm" id="btnClearHistory" style="color:#DC2626;">履歴クリア</button>
+        </div>
+        <div id="historyList"></div>
+      </div>
+
+      <!-- Master Panel -->
+      <div class="tab-panel" id="panel-master" style="margin-top:10px;">
+        <div style="display:flex; gap:8px; justify-content:space-between; align-items:center; margin-bottom:8px;">
+          <span style="font-size:12px; color:var(--muted);">サンプル4件を初期登録済み</span>
+          <button type="button" class="btn btn-sm" id="btnSaveToMaster">＋ 現在の入力をマスタ登録</button>
+        </div>
+        <div id="masterList"></div>
+      </div>
+
+      <!-- Diagnostics Panel -->
+      <div class="tab-panel" id="panel-diag" style="margin-top:10px;">
+        <table class="diag-table">
+          <tr><th>アクセス方式</th><td id="diagProto">-</td></tr>
+          <tr><th>実行モード</th><td id="diagStandalone">-</td></tr>
+          <tr><th>カメラ許可解像度</th><td id="diagResolution">未起動</td></tr>
+          <tr><th>読取エンジン</th><td id="diagWasm">読込中...</td></tr>
+          <tr><th>保存先</th><td>ブラウザ内 LocalStorage（PoC検証用）</td></tr>
+        </table>
+        <div style="margin-top:10px; padding:10px; background:#F8FAFC; border:1px solid var(--border); border-radius:9px; font-size:12px; color:#334155;">
+          <strong>現場検証のチェックポイント：</strong>
+          <ul style="margin:6px 0 0 18px; padding:0;">
+            <li>QRコードと既存1次元バーコード（Code128 / JAN等）の認識時間（ms）を比較してください。</li>
+            <li>細密な1Dバーコードが連続スキャンで読みにくい場合は「全画面読取（枠内トグル解除）」や「写真で読取」をお試しください。</li>
+            <li>共有・永続化を行う本番運用では、保存先を SharePoint Lists 等へ切り替える構成になります。</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Manual Code Modal -->
+  <div class="modal-backdrop" id="manualModal">
+    <div class="modal-card">
+      <div class="section-title" style="margin-bottom:8px;">工具ID 手動入力</div>
+      <p style="font-size:12px; color:var(--muted); margin:0 0 10px;">
+        テスト用サンプルID例：<span class="mono">TOOL-001</span> 〜 <span class="mono">TOOL-004</span>
+      </p>
+      <input type="text" id="manualInputField" placeholder="例: TOOL-001" autocomplete="off">
+      <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:12px;">
+        <button type="button" class="btn btn-sm" id="btnManualCancel">キャンセル</button>
+        <button type="button" class="btn btn-sm btn-primary" id="btnManualApply">反映する</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script type="module">
+    import { readBarcodes } from 'https://cdn.jsdelivr.net/npm/zxing-wasm@3/+esm';
+
+    const STORAGE_KEY = 'tool_inv_poc_v1';
+
+    const DEFAULT_MASTER = [
+      { id: 'TOOL-001', name: '電動インパクトドライバー', spec: '18V 充電式', status: '在庫', holder: '', updatedAt: '' },
+      { id: 'TOOL-002', name: 'プリセット型トルクレンチ', spec: '20〜100 N·m', status: '在庫', holder: '', updatedAt: '' },
+      { id: 'TOOL-003', name: 'レーザー距離計', spec: '最大測定 50m', status: '在庫', holder: '', updatedAt: '' },
+      { id: 'TOOL-004', name: '絶縁抵抗計', spec: '500V / 1000V', status: '在庫', holder: '', updatedAt: '' }
+    ];
+
+    const state = {
+      mode: '出庫',
+      formatMode: 'ALL', // 'ALL' | 'QR'
+      cropMode: true,
+      cameraActive: false,
+      torchOn: false,
+      stream: null,
+      videoTrack: null,
+      scanTimer: null,
+      scanningBusy: false,
+      wasmReady: false,
+      lastCode: '',
+      lastScanAt: 0,
+      audioCtx: null,
+      data: loadStorage()
+    };
+
+    // DOM refs
+    const el = {
+      wasmBadge: document.getElementById('wasmBadge'),
+      wasmDot: document.getElementById('wasmDot'),
+      wasmStatusText: document.getElementById('wasmStatusText'),
+      httpsWarning: document.getElementById('httpsWarning'),
+      protoText: document.getElementById('protoText'),
+      btnModeOut: document.getElementById('btnModeOut'),
+      btnModeIn: document.getElementById('btnModeIn'),
+      scannerBox: document.getElementById('scannerBox'),
+      video: document.getElementById('video'),
+      scannerPlaceholder: document.getElementById('scannerPlaceholder'),
+      viewfinderOverlay: document.getElementById('viewfinderOverlay'),
+      roiFrame: document.getElementById('roiFrame'),
+      hudCamState: document.getElementById('hudCamState'),
+      hudLastMetric: document.getElementById('hudLastMetric'),
+      btnToggleCam: document.getElementById('btnToggleCam'),
+      btnPhotoFallback: document.getElementById('btnPhotoFallback'),
+      photoInput: document.getElementById('photoInput'),
+      btnFmtAll: document.getElementById('btnFmtAll'),
+      btnFmtQR: document.getElementById('btnFmtQR'),
+      btnCropToggle: document.getElementById('btnCropToggle'),
+      btnTorch: document.getElementById('btnTorch'),
+      btnManual: document.getElementById('btnManual'),
+      btnResetForm: document.getElementById('btnResetForm'),
+      tagFormat: document.getElementById('tagFormat'),
+      tagLatency: document.getElementById('tagLatency'),
+      tagMasterMatch: document.getElementById('tagMasterMatch'),
+      inputCode: document.getElementById('inputCode'),
+      inputToolName: document.getElementById('inputToolName'),
+      inputOperator: document.getElementById('inputOperator'),
+      inputNote: document.getElementById('inputNote'),
+      chkAutoSubmit: document.getElementById('chkAutoSubmit'),
+      btnRegister: document.getElementById('btnRegister'),
+      cntHistory: document.getElementById('cntHistory'),
+      cntMaster: document.getElementById('cntMaster'),
+      historyList: document.getElementById('historyList'),
+      masterList: document.getElementById('masterList'),
+      btnExportCsv: document.getElementById('btnExportCsv'),
+      btnClearHistory: document.getElementById('btnClearHistory'),
+      btnSaveToMaster: document.getElementById('btnSaveToMaster'),
+      diagProto: document.getElementById('diagProto'),
+      diagStandalone: document.getElementById('diagStandalone'),
+      diagResolution: document.getElementById('diagResolution'),
+      diagWasm: document.getElementById('diagWasm'),
+      manualModal: document.getElementById('manualModal'),
+      manualInputField: document.getElementById('manualInputField'),
+      btnManualCancel: document.getElementById('btnManualCancel'),
+      btnManualApply: document.getElementById('btnManualApply'),
+      toast: document.getElementById('toast')
+    };
+
+    const offCanvas = document.createElement('canvas');
+    const offCtx = offCanvas.getContext('2d', { willReadFrequently: true });
+
+    function loadStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          return {
+            operator: parsed.operator || '',
+            master: Array.isArray(parsed.master) && parsed.master.length ? parsed.master : structuredClone(DEFAULT_MASTER),
+            history: Array.isArray(parsed.history) ? parsed.history : []
+          };
+        }
+      } catch (e) {
+        console.warn('Storage load error:', e);
+      }
+      return {
+        operator: '',
+        master: structuredClone(DEFAULT_MASTER),
+        history: []
+      };
+    }
+
+    function saveStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data));
+      } catch (e) {
+        console.warn('Storage save error:', e);
+      }
+    }
+
+    function showToast(msg) {
+      el.toast.textContent = msg;
+      el.toast.classList.add('show');
+      clearTimeout(showToast._t);
+      showToast._t = setTimeout(() => el.toast.classList.remove('show'), 2400);
+    }
+
+    function nowFormatted() {
+      const d = new Date();
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+    }
+
+    function unlockAudio() {
+      try {
+        if (!state.audioCtx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) state.audioCtx = new AudioCtx();
+        }
+        if (state.audioCtx && state.audioCtx.state === 'suspended') {
+          state.audioCtx.resume();
+        }
+      } catch (_) {}
+    }
+
+    function playBeep() {
+      try {
+        if (!state.audioCtx) return;
+        const osc = state.audioCtx.createOscillator();
+        const gain = state.audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1480, state.audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.12, state.audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, state.audioCtx.currentTime + 0.11);
+        osc.connect(gain);
+        gain.connect(state.audioCtx.destination);
+        osc.start();
+        osc.stop(state.audioCtx.currentTime + 0.12);
+      } catch (_) {}
+    }
+
+    function flashDetected() {
+      el.scannerBox.classList.add('flash-ok');
+      el.roiFrame.classList.add('detected');
+      setTimeout(() => {
+        el.scannerBox.classList.remove('flash-ok');
+        el.roiFrame.classList.remove('detected');
+      }, 450);
+    }
+
+    async function warmUpWasm() {
+      try {
+        // Trigger tiny blank decode to pre-fetch and compile WASM binary
+        const blank = new ImageData(8, 8);
+        await readBarcodes(blank, { tryHarder: false });
+        state.wasmReady = true;
+        el.wasmDot.className = 'dot ok';
+        el.wasmStatusText.textContent = 'WASM読取準備OK';
+        el.diagWasm.textContent = 'zxing-wasm@3 準備完了';
+      } catch (err) {
+        console.error('WASM init failed:', err);
+        el.wasmDot.className = 'dot err';
+        el.wasmStatusText.textContent = 'WASM読込エラー';
+        el.diagWasm.textContent = `読込失敗: ${err.message || err}`;
+      }
+    }
+
+    function checkEnvironment() {
+      const isSecure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+      el.diagProto.textContent = `${location.protocol}//${location.host || '(local file)'}`;
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      el.diagStandalone.textContent = isStandalone ? 'ホーム画面PWA (全画面)' : 'Safariブラウザ通常表示';
+
+      if (!isSecure) {
+        el.protoText.textContent = location.protocol;
+        el.httpsWarning.classList.add('show');
+      }
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      if (mode === '出庫') {
+        el.btnModeOut.className = 'mode-btn active-out';
+        el.btnModeIn.className = 'mode-btn';
+        el.btnRegister.className = 'btn btn-submit-out';
+        el.btnRegister.textContent = '出庫として登録する';
+      } else {
+        el.btnModeOut.className = 'mode-btn';
+        el.btnModeIn.className = 'mode-btn active-in';
+        el.btnRegister.className = 'btn btn-submit-in';
+        el.btnRegister.textContent = '入庫として登録する';
+      }
+    }
+
+    function getReaderOptions() {
+      const opts = {
+        tryHarder: true,
+        tryRotate: true,
+        tryInvert: true,
+        maxNumberOfSymbols: 1
+      };
+      if (state.formatMode === 'QR') {
+        opts.formats = ['QRCode'];
+      }
+      return opts;
+    }
+
+    function applyScannedCode(code, formatLabel, latencyMs) {
+      const trimmed = (code || '').trim();
+      if (!trimmed) return;
+
+      el.inputCode.value = trimmed;
+      el.tagFormat.textContent = `種別: ${formatLabel || '不明'}`;
+      if (typeof latencyMs === 'number') {
+        el.tagLatency.textContent = `読取時間: ${latencyMs} ms`;
+        el.hudLastMetric.textContent = `${formatLabel} / ${latencyMs} ms`;
+      } else {
+        el.tagLatency.textContent = '読取時間: 手動';
+      }
+
+      const matched = state.data.master.find((m) => m.id === trimmed);
+      if (matched) {
+        el.inputToolName.value = matched.name;
+        el.tagMasterMatch.textContent = `マスタ一致 (${matched.status})`;
+        el.tagMasterMatch.className = 'meta-tag speed';
+      } else {
+        if (!el.inputToolName.value || el.tagMasterMatch.textContent.startsWith('マスタ一致')) {
+          el.inputToolName.value = '';
+        }
+        el.tagMasterMatch.textContent = 'マスタ未登録';
+        el.tagMasterMatch.className = 'meta-tag unregistered';
+      }
+
+      if (el.chkAutoSubmit.checked) {
+        registerEntry(true);
+      }
+    }
+
+    async function startCamera() {
+      unlockAudio();
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        showToast('この環境ではカメラAPIが利用できません（HTTPSを確認）');
+        return;
+      }
+
+      try {
+        el.hudCamState.textContent = 'カメラ起動中...';
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          },
+          audio: false
+        });
+
+        state.stream = stream;
+        state.videoTrack = stream.getVideoTracks()[0] || null;
+        el.video.setAttribute('playsinline', '');
+        el.video.muted = true;
+        el.video.srcObject = stream;
+        await el.video.play();
+
+        state.cameraActive = true;
+        el.scannerPlaceholder.classList.add('hidden');
+        el.viewfinderOverlay.classList.remove('hidden');
+        el.btnToggleCam.textContent = '⏹ カメラ停止';
+        el.btnToggleCam.className = 'btn btn-stop';
+        el.hudCamState.textContent = 'スキャン中';
+
+        const settings = state.videoTrack?.getSettings?.() || {};
+        const caps = state.videoTrack?.getCapabilities?.() || {};
+        const resText = settings.width && settings.height ? `${settings.width} × ${settings.height}` : '取得済';
+        el.diagResolution.textContent = resText;
+        el.btnTorch.disabled = !caps.torch;
+
+        scheduleNextScan();
+      } catch (err) {
+        console.error('Camera start failed:', err);
+        el.hudCamState.textContent = '起動エラー';
+        showToast(`カメラ起動失敗: ${err.name || err.message}`);
+      }
+    }
+
+    function stopCamera() {
+      clearTimeout(state.scanTimer);
+      state.scanTimer = null;
+      state.cameraActive = false;
+      state.scanningBusy = false;
+      state.torchOn = false;
+      el.btnTorch.disabled = true;
+      el.btnTorch.textContent = '🔦 ライト';
+
+      if (state.stream) {
+        state.stream.getTracks().forEach((t) => t.stop());
+      }
+      state.stream = null;
+      state.videoTrack = null;
+      el.video.srcObject = null;
+
+      el.scannerPlaceholder.classList.remove('hidden');
+      el.viewfinderOverlay.classList.add('hidden');
+      el.btnToggleCam.textContent = '📷 カメラ起動';
+      el.btnToggleCam.className = 'btn btn-primary';
+      el.hudCamState.textContent = '待機中';
+    }
+
+    function scheduleNextScan() {
+      if (!state.cameraActive) return;
+      state.scanTimer = setTimeout(scanFrameLoop, 120);
+    }
+
+    async function scanFrameLoop() {
+      if (!state.cameraActive) return;
+      if (state.scanningBusy || el.video.readyState < 2 || !el.video.videoWidth) {
+        scheduleNextScan();
+        return;
+      }
+
+      state.scanningBusy = true;
+      try {
+        const vw = el.video.videoWidth;
+        const vh = el.video.videoHeight;
+
+        let sx = 0, sy = 0, sw = vw, sh = vh;
+        if (state.cropMode) {
+          sw = Math.round(vw * 0.84);
+          sh = Math.round(vh * 0.58);
+          sx = Math.round((vw - sw) / 2);
+          sy = Math.round((vh - sh) / 2);
+        }
+
+        // Cap canvas dimension to keep WASM decoding fast on iPhone
+        const maxSide = 960;
+        const scale = Math.min(1, maxSide / Math.max(sw, sh));
+        const dw = Math.max(1, Math.round(sw * scale));
+        const dh = Math.max(1, Math.round(sh * scale));
+
+        offCanvas.width = dw;
+        offCanvas.height = dh;
+        offCtx.drawImage(el.video, sx, sy, sw, sh, 0, 0, dw, dh);
+        const imageData = offCtx.getImageData(0, 0, dw, dh);
+
+        const t0 = performance.now();
+        const results = await readBarcodes(imageData, getReaderOptions());
+        const elapsed = Math.round(performance.now() - t0);
+
+        const valid = (results || []).find((r) => r && r.isValid !== false && r.text);
+        if (valid) {
+          const now = Date.now();
+          if (valid.text !== state.lastCode || now - state.lastScanAt > 2000) {
+            state.lastCode = valid.text;
+            state.lastScanAt = now;
+            playBeep();
+            flashDetected();
+            applyScannedCode(valid.text, valid.format || 'Barcode', elapsed);
+            showToast(`読取成功: ${valid.text} (${elapsed}ms)`);
+          }
+        }
+      } catch (err) {
+        console.warn('Frame scan error:', err);
+      } finally {
+        state.scanningBusy = false;
+        scheduleNextScan();
+      }
+    }
+
+    async function handlePhotoFile(file) {
+      if (!file) return;
+      unlockAudio();
+      showToast('写真を解析中...');
+      const url = URL.createObjectURL(file);
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const image = new Image();
+          image.onload = () => resolve(image);
+          image.onerror = reject;
+          image.src = url;
+        });
+
+        const maxSide = 1400;
+        const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+        const dw = Math.max(1, Math.round(img.naturalWidth * scale));
+        const dh = Math.max(1, Math.round(img.naturalHeight * scale));
+        offCanvas.width = dw;
+        offCanvas.height = dh;
+        offCtx.drawImage(img, 0, 0, dw, dh);
+        const imageData = offCtx.getImageData(0, 0, dw, dh);
+
+        const t0 = performance.now();
+        const results = await readBarcodes(imageData, getReaderOptions());
+        const elapsed = Math.round(performance.now() - t0);
+        const valid = (results || []).find((r) => r && r.isValid !== false && r.text);
+
+        if (valid) {
+          playBeep();
+          applyScannedCode(valid.text, `${valid.format || 'Barcode'} (写真)`, elapsed);
+          showToast(`写真から読取成功: ${valid.text}`);
+        } else {
+          showToast('写真からバーコードを認識できませんでした');
+        }
+      } catch (err) {
+        showToast(`写真解析エラー: ${err.message || err}`);
+      } finally {
+        URL.revokeObjectURL(url);
+        el.photoInput.value = '';
+      }
+    }
+
+    function registerEntry(fromAuto = false) {
+      const code = el.inputCode.value.trim();
+      if (!code) {
+        if (!fromAuto) showToast('工具IDを入力またはスキャンしてください');
+        return;
+      }
+
+      const operator = el.inputOperator.value.trim() || '未設定';
+      const note = el.inputNote.value.trim();
+      const toolName = el.inputToolName.value.trim() || '(未登録工具)';
+      const timestamp = nowFormatted();
+      const formatText = el.tagFormat.textContent.replace('種別: ', '');
+
+      state.data.operator = el.inputOperator.value.trim();
+
+      // Update master status if tool exists
+      const masterItem = state.data.master.find((m) => m.id === code);
+      if (masterItem) {
+        masterItem.status = state.mode === '出庫' ? '貸出中' : '在庫';
+        masterItem.holder = state.mode === '出庫' ? operator : '';
+        masterItem.updatedAt = timestamp;
+        if (el.inputToolName.value.trim()) {
+          masterItem.name = el.inputToolName.value.trim();
+        }
+      }
+
+      state.data.history.unshift({
+        timestamp,
+        mode: state.mode,
+        code,
+        format: formatText === '--' ? '手動' : formatText,
+        toolName,
+        operator,
+        note
+      });
+
+      saveStorage();
+      renderAll();
+      showToast(`${state.mode}を登録しました: ${code}`);
+    }
+
+    function saveCurrentToMaster() {
+      const id = el.inputCode.value.trim();
+      const name = el.inputToolName.value.trim();
+      if (!id || !name) {
+        showToast('工具IDと工具名の両方を入力してください');
+        return;
+      }
+      const existing = state.data.master.find((m) => m.id === id);
+      if (existing) {
+        existing.name = name;
+        existing.updatedAt = nowFormatted();
+        showToast(`マスタを更新しました: ${id}`);
+      } else {
+        state.data.master.push({
+          id,
+          name,
+          spec: '追加登録',
+          status: '在庫',
+          holder: '',
+          updatedAt: nowFormatted()
+        });
+        showToast(`マスタに新規登録しました: ${id}`);
+      }
+      saveStorage();
+      applyScannedCode(id, el.tagFormat.textContent.replace('種別: ', ''), undefined);
+      renderAll();
+    }
+
+    function exportCsv() {
+      if (!state.data.history.length) {
+        showToast('出力する履歴がありません');
+        return;
+      }
+      const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const header = ['日時', '区分', '工具ID', '読取種別', '工具名', '操作者', '現場・備考'];
+      const lines = [header.map(esc).join(',')];
+      for (const row of state.data.history) {
+        lines.push([row.timestamp, row.mode, row.code, row.format, row.toolName, row.operator, row.note].map(esc).join(','));
+      }
+      const bom = '\uFEFF';
+      const blob = new Blob([bom + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `tool_inventory_${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderAll() {
+      el.cntHistory.textContent = String(state.data.history.length);
+      el.cntMaster.textContent = String(state.data.master.length);
+
+      if (!state.data.history.length) {
+        el.historyList.innerHTML = '<div class="empty-state">まだ入出庫履歴がありません。スキャンまたは手動入力で登録してください。</div>';
+      } else {
+        el.historyList.innerHTML = state.data.history.map((h) => {
+          const badgeClass = h.mode === '出庫' ? 'status-out' : 'status-in';
+          return `
+            <div class="list-item">
+              <div class="list-top">
+                <span class="status-badge ${badgeClass}">${escapeHtml(h.mode)}</span>
+                <span style="font-size:11.5px; color:#64748B;">${escapeHtml(h.timestamp)}</span>
+              </div>
+              <div style="font-weight:700; font-size:14px;">${escapeHtml(h.toolName)}</div>
+              <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:4px; font-size:12px; color:#334155;">
+                <span class="mono">ID: ${escapeHtml(h.code)}</span>
+                <span>種別: ${escapeHtml(h.format)}</span>
+                <span>担当: ${escapeHtml(h.operator)}</span>
+                ${h.note ? `<span>備考: ${escapeHtml(h.note)}</span>` : ''}
+              </div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      el.masterList.innerHTML = state.data.master.map((m) => {
+        const badgeClass = m.status === '貸出中' ? 'status-out' : 'status-in';
+        return `
+          <div class="list-item">
+            <div class="list-top">
+              <span class="mono" style="font-weight:700; color:var(--navy);">${escapeHtml(m.id)}</span>
+              <span class="status-badge ${badgeClass}">${escapeHtml(m.status)}</span>
+            </div>
+            <div style="font-weight:700; font-size:13.5px;">${escapeHtml(m.name)}</div>
+            <div style="font-size:11.5px; color:#64748B; margin-top:3px;">
+              仕様: ${escapeHtml(m.spec || '-')}
+              ${m.holder ? ` ｜ 現利用者: <strong>${escapeHtml(m.holder)}</strong>` : ''}
+              ${m.updatedAt ? ` ｜ 更新: ${escapeHtml(m.updatedAt)}` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Event Bindings
+    el.btnModeOut.addEventListener('click', () => setMode('出庫'));
+    el.btnModeIn.addEventListener('click', () => setMode('入庫'));
+
+    el.btnToggleCam.addEventListener('click', () => {
+      if (state.cameraActive) stopCamera();
+      else startCamera();
+    });
+
+    el.btnPhotoFallback.addEventListener('click', () => el.photoInput.click());
+    el.photoInput.addEventListener('change', (e) => handlePhotoFile(e.target.files?.[0]));
+
+    el.btnFmtAll.addEventListener('click', () => {
+      state.formatMode = 'ALL';
+      el.btnFmtAll.classList.add('active');
+      el.btnFmtQR.classList.remove('active');
+      showToast('全バーコード (QR + 1D) モード');
+    });
+
+    el.btnFmtQR.addEventListener('click', () => {
+      state.formatMode = 'QR';
+      el.btnFmtQR.classList.add('active');
+      el.btnFmtAll.classList.remove('active');
+      showToast('QRコード優先モード');
+    });
+
+    el.btnCropToggle.addEventListener('click', () => {
+      state.cropMode = !state.cropMode;
+      el.btnCropToggle.classList.toggle('active', state.cropMode);
+      el.btnCropToggle.textContent = state.cropMode ? '枠内読取' : '全画面読取';
+      el.roiFrame.classList.toggle('full-mode', !state.cropMode);
+    });
+
+    el.btnTorch.addEventListener('click', async () => {
+      if (!state.videoTrack) return;
+      try {
+        state.torchOn = !state.torchOn;
+        await state.videoTrack.applyConstraints({ advanced: [{ torch: state.torchOn }] });
+        el.btnTorch.textContent = state.torchOn ? '🔦 点灯中' : '🔦 ライト';
+      } catch (err) {
+        state.torchOn = false;
+        showToast('この端末ではライト制御が利用できません');
+      }
+    });
+
+    el.btnManual.addEventListener('click', () => {
+      el.manualInputField.value = el.inputCode.value || '';
+      el.manualModal.classList.add('show');
+      setTimeout(() => el.manualInputField.focus(), 50);
+    });
+    el.btnManualCancel.addEventListener('click', () => el.manualModal.classList.remove('show'));
+    el.btnManualApply.addEventListener('click', () => {
+      const val = el.manualInputField.value.trim();
+      el.manualModal.classList.remove('show');
+      if (val) applyScannedCode(val, '手動入力', undefined);
+    });
+
+    el.btnResetForm.addEventListener('click', () => {
+      el.inputCode.value = '';
+      el.inputToolName.value = '';
+      el.inputNote.value = '';
+      el.tagFormat.textContent = '種別: --';
+      el.tagLatency.textContent = '読取時間: -- ms';
+      el.tagMasterMatch.textContent = 'マスタ照合: 未読取';
+      el.tagMasterMatch.className = 'meta-tag';
+    });
+
+    el.inputCode.addEventListener('change', () => {
+      const code = el.inputCode.value.trim();
+      if (code) applyScannedCode(code, '入力', undefined);
+    });
+
+    el.btnRegister.addEventListener('click', () => registerEntry(false));
+    el.btnExportCsv.addEventListener('click', exportCsv);
+    el.btnSaveToMaster.addEventListener('click', saveCurrentToMaster);
+
+    el.btnClearHistory.addEventListener('click', () => {
+      if (!state.data.history.length) return;
+      if (confirm('端末内の入出庫履歴をすべて削除しますか？')) {
+        state.data.history = [];
+        saveStorage();
+        renderAll();
+        showToast('履歴を削除しました');
+      }
+    });
+
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = btn.dataset.tab;
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(`panel-${target}`).classList.add('active');
+      });
+    });
+
+    // Init
+    el.inputOperator.value = state.data.operator || '';
+    checkEnvironment();
+    renderAll();
+    warmUpWasm();
+  </script>
+</body>
+</html>
